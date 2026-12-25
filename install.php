@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);require __DIR__.'/app/bootstrap.php';
 $lock=PRIVATE_STORAGE.'/installed.lock';if(is_file($lock)){http_response_code(403);exit('Installer locked.');}$err='';
-if($_SERVER['REQUEST_METHOD']==='POST'){csrf_check();if(!rate_limit($pdo,'install',5,900)){http_response_code(429);exit('Too many attempts.');}
+if($_SERVER['REQUEST_METHOD']==='POST'){csrf_check();$_SESSION['install_attempts']=(int)($_SESSION['install_attempts']??0)+1;if($_SESSION['install_attempts']>5){http_response_code(429);exit('Too many setup attempts in this session.');}
 $u=trim((string)($_POST['username']??''));$pw=(string)($_POST['password']??'');
 if(!preg_match('/^[a-zA-Z0-9_.-]{4,80}$/',$u)||strlen($pw)<14)$err='Username must be 4+ characters and password at least 14 characters.';
 else{try{$sql=file_get_contents(__DIR__.'/database/schema.sql');foreach(array_filter(array_map('trim',explode(';',$sql))) as $statement)$pdo->exec($statement);$q=$pdo->prepare('INSERT INTO admins(username,password_hash,created_at) VALUES(?,?,NOW())');$q->execute([$u,password_hash($pw,PASSWORD_ARGON2ID)]);file_put_contents($lock,date(DATE_ATOM),LOCK_EX);chmod($lock,0600);header('Location: '.BASE_URL.'/admin/login.php');exit;}catch(Throwable $e){error_log($e->getMessage());$err='Installation failed. Check database permissions and logs.';}}}
