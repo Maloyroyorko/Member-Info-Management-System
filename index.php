@@ -1,3 +1,9 @@
 <?php
-declare(strict_types=1);require __DIR__.'/app/bootstrap.php';$org=setting($pdo,'organization_name',APP_NAME);$open=setting($pdo,'registration_enabled')==='1';$slug=setting($pdo,'registration_slug','join');$path=trim((string)parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/');if($open&&$path===$slug){require __DIR__.'/register.php';exit;}
-?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=e($org)?></title><link rel="stylesheet" href="assets/app.css"></head><body><main class="wrap"><header><b><?=e($org)?></b><a href="admin/login.php">Administrator</a></header><section class="hero"><p class="eyebrow">MEMBER INFORMATION PORTAL</p><h1><?=e($org)?></h1><p>Registration and member information management.</p><?php if($open):?><a class="button" href="<?=e(BASE_URL.'/register.php')?>">Open registration</a><?php else:?><p class="notice">Registration is currently closed.</p><?php endif;?></section><footer>Developed by Maloy Roy Orko · Web Security Insights</footer></main></body></html>
+declare(strict_types=1);require __DIR__.'/app/bootstrap.php';
+if(setting('installed')!=='1')redirect('/install.php');
+$prefix=parse_url(BASE_URL,PHP_URL_PATH)??'';$path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)??'/';
+if($prefix!==''&&str_starts_with($path,$prefix.'/'))$path=substr($path,strlen($prefix));
+if(trim($path,'/')===setting('registration_slug','join')){require __DIR__.'/register.php';exit;}
+if($path!=='/'&&$path!=='/index.php')abort(404,'Not found.');
+head(setting('site_title'));echo '<section class="hero"><p class="meta">'.e(setting('site_title')).'</p><h1>'.e(setting('organization_name')).'</h1><p>'.e(setting('tagline')).'</p>';
+if(registration_open())echo '<a class="button" href="'.url('/'.setting('registration_slug')).'">Open registration</a>';else alert(setting('closed_message'));echo '</section>';foot();

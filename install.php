@@ -1,8 +1,22 @@
 <?php
-declare(strict_types=1);require __DIR__.'/app/bootstrap.php';
-$lock=PRIVATE_STORAGE.'/installed.lock';if(is_file($lock)){http_response_code(403);exit('Installer locked.');}$err='';
-if($_SERVER['REQUEST_METHOD']==='POST'){csrf_check();$_SESSION['install_attempts']=(int)($_SESSION['install_attempts']??0)+1;if($_SESSION['install_attempts']>5){http_response_code(429);exit('Too many setup attempts in this session.');}
-$u=trim((string)($_POST['username']??''));$pw=(string)($_POST['password']??'');
-if(!preg_match('/^[a-zA-Z0-9_.-]{4,80}$/',$u)||strlen($pw)<14)$err='Username must be 4+ characters and password at least 14 characters.';
-else{try{$sql=file_get_contents(__DIR__.'/database/schema.sql');foreach(array_filter(array_map('trim',explode(';',$sql))) as $statement)$pdo->exec($statement);$q=$pdo->prepare('INSERT INTO admins(username,password_hash,created_at) VALUES(?,?,NOW())');$q->execute([$u,password_hash($pw,PASSWORD_ARGON2ID)]);file_put_contents($lock,date(DATE_ATOM),LOCK_EX);chmod($lock,0600);header('Location: '.BASE_URL.'/admin/login.php');exit;}catch(Throwable $e){error_log($e->getMessage());$err='Installation failed. Check database permissions and logs.';}}}
-?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install</title><link rel="stylesheet" href="assets/app.css"></head><body><main class="card"><p class="eyebrow">FIRST-TIME SETUP</p><h1>Create administrator</h1><?php if($err):?><p class="alert"><?=e($err)?></p><?php endif;?><form method="post"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><label>Username<input name="username" required minlength="4"></label><label>Password (14+ characters)<input type="password" name="password" required minlength="14"></label><button>Create admin</button></form></main></body></html>
+declare(strict_types=1);
+require __DIR__.'/app/bootstrap.php';
+if(setting('installed')==='1')abort(403,'Installation is locked.');
+if(!defined('PASSWORD_ARGON2ID')||!extension_loaded('gd')||!extension_loaded('fileinfo'))abort(503,'Required PHP extensions: Argon2id, GD, Fileinfo.');
+$error='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+    csrf_check();if(!throttle('setup',5,900))abort(429,'Try again later.');
+    $secret=scalar($config['setup_token']??null);
+    if(strlen($secret)<32||!hash_equals($secret,scalar($_POST['setup_token']??null)))$error='Invalid setup token.';
+    else try{
+        $u=trim(scalar($_POST['username']??null));if(!preg_match('/^[a-zA-Z0-9_.-]{4,80}$/D',$u))throw new InvalidArgumentException('Invalid username.');
+        $hash=password_make(scalar($_POST['password']??null));
+        $pdo->beginTransaction();$locked=db("SELECT setting_value FROM settings WHERE setting_key='installed' FOR UPDATE")->fetchColumn();
+        if($locked!=='0')throw new InvalidArgumentException('Already installed.');
+        db("INSERT INTO admins(username,password_hash,role) VALUES(?,?,'owner')",[$u,$hash]);
+        db('INSERT INTO form_versions(definition) VALUES(?)',[json_encode(default_fields(),JSON_THROW_ON_ERROR)]);
+        save_setting('installed','1');save_setting('registration_enabled','0');audit('install.completed');$pdo->commit();redirect('/ewuinn-administrator/');
+    }catch(InvalidArgumentException $x){if($pdo->inTransaction())$pdo->rollBack();$error=$x->getMessage();}catch(Throwable $x){if($pdo->inTransaction())$pdo->rollBack();throw $x;}
+}
+head('First installation');echo '<section class="panel narrow"><h1>Create administrator</h1><p>Registration will remain closed.</p>';alert($error);
+?><form method="post"><?=token()?><label>Private setup token<input type="password" name="setup_token" required></label><label>Username<input name="username" value="ewuinn" required></label><label>New password<input type="password" name="password" minlength="14" required autocomplete="new-password"></label><button>Initialize system</button></form></section><?php foot();

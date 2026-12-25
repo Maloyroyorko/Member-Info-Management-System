@@ -1,0 +1,28 @@
+name: PHP checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: mims
+          MYSQL_USER: mims
+          MYSQL_PASSWORD: testpass
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, openssl, fileinfo, mbstring
+      - run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - run: php tests/security.php
+      - run: composer install --no-interaction --prefer-dist
+      - run: mysql -h 127.0.0.1 -u mims -ptestpass mims < database/schema.sql
+      - run: php tests/database.php

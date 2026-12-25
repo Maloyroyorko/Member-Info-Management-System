@@ -1,21 +1,11 @@
 # Changelog
 
-## v1.0.0 — Initial functional baseline
-- Admin-only authentication with password hashing and session ID rotation.
-- First-run installer and private installation lock.
-- Registration closed by default; server-side open/closed enforcement.
-- Configurable organization name, registration slug and privacy notice.
-- Dynamic form fields: add, enable/disable, relabel, required and sensitive flags.
-- AES-256-GCM encryption for fields marked sensitive.
-- Registration review and status workflow.
-- TXT export excludes fields marked sensitive.
-- CSRF tokens, session cookie hardening, login/submission throttling and audit events.
-- Responsive monochrome UI and deployment/security documentation.
+## v1.0.0 development build
+- Extended original prototype with a private configuration boundary, encrypted member and image storage, versioned forms, setup token and database installation lock.
+- Added administrator dashboard, owner/reviewer roles, account management and local GD CAPTCHA, atomic database throttling, session expiry and CSRF.
+- Added configurable public registration and monochrome branding, member card/profile screens, status edits, protected image retrieval, record deletion, audit and retention.
+- Added TXT export and mPDF-backed PDF export with password confirmation for restricted fields.
+- Added synthetic security/database tests and CI configuration.
 
-### Known limitations
-- No PDF generator yet; use browser print only for manual copies.
-- No identity-document upload/download support in this baseline.
-- No granular roles, MFA, admin account management or formal key-rotation UI.
-- CAPTCHA is a simple session-bound numeric challenge and is not a complete bot defense.
-- Member listing is capped at 500; TXT export at 5,000.
-- Independent PHP linting, automated integration tests and penetration testing remain required before production use.
+## Known gaps
+PHP lint, integration tests, dependency installation, PDF rendering, actual shared-hosting deployment, backup restoration and independent security review need verified runtime evidence. No automatic legacy DB migration, MFA, key rotation UI, automated backup system, custom conditional field expressions, or full-table fuzzy search. Generic file fields accept JPG/PNG only, and radio fields render as a select. The IP cooldown uses fixed windows rather than adaptive progressive backoff; no IP allowlist. Reviewers may see routine member details but only owners may export, edit personal data or access documents. Existing prototype data is not migrated.
