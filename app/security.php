@@ -1,0 +1,12 @@
+<?php
+declare(strict_types=1);
+function e(?string $v):string{return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+function csrf_token():string{if(empty($_SESSION['_csrf']))$_SESSION['_csrf']=bin2hex(random_bytes(32));return $_SESSION['_csrf'];}
+function csrf_check():void{if(!hash_equals((string)($_SESSION['_csrf']??''),(string)($_POST['_csrf']??''))){http_response_code(419);exit('Invalid request token.');}}
+function encrypt_value(string $v):string{$n=random_bytes(12);$t='';$c=openssl_encrypt($v,'aes-256-gcm',APP_KEY,OPENSSL_RAW_DATA,$n,$t);if($c===false)throw new RuntimeException('Encryption failed');return 'v1:'.base64_encode($n.$t.$c);}
+function decrypt_value(string $v):string{$r=base64_decode(substr($v,3),true);if(!str_starts_with($v,'v1:')||$r===false||strlen($r)<29)throw new RuntimeException('Invalid ciphertext');$p=openssl_decrypt(substr($r,28),'aes-256-gcm',APP_KEY,OPENSSL_RAW_DATA,substr($r,0,12),substr($r,12,16));if($p===false)throw new RuntimeException('Ciphertext authentication failed');return $p;}
+function audit(PDO $p,string $action,?int $target=null,string $result='success'):void{$ip=(string)($_SERVER['REMOTE_ADDR']??'unknown');$q=$p->prepare('INSERT INTO audit_logs(admin_id,action,target_id,result,ip_hash,created_at) VALUES(?,?,?,?,?,NOW())');$q->execute([$_SESSION['admin_id']??null,$action,$target,$result,hash_hmac('sha256',$ip,APP_KEY)]);}
+function require_admin():void{if(empty($_SESSION['admin_id'])){header('Location: '.BASE_URL.'/admin/login.php');exit;}}
+function rate_limit(PDO $p,string $scope,int $max=5,int $window=900):bool{$ip=(string)($_SERVER['REMOTE_ADDR']??'unknown');$id=hash_hmac('sha256',$scope.'|'.$ip,APP_KEY);$p->prepare('DELETE FROM rate_limits WHERE expires_at<NOW()')->execute();$q=$p->prepare('SELECT attempts FROM rate_limits WHERE bucket_key=?');$q->execute([$id]);$n=$q->fetchColumn();if($n===false){$p->prepare('INSERT INTO rate_limits VALUES(?,1,DATE_ADD(NOW(),INTERVAL ? SECOND))')->execute([$id,$window]);return true;}if((int)$n >= $max)return false;$p->prepare('UPDATE rate_limits SET attempts=attempts+1 WHERE bucket_key=?')->execute([$id]);return true;}
+function setting(PDO $p,string $k,string $d=''):string{$q=$p->prepare('SELECT setting_value FROM settings WHERE setting_key=?');$q->execute([$k]);$v=$q->fetchColumn();return $v===false?$d:(string)$v;}
+function save_setting(PDO $p,string $k,string $v):void{$q=$p->prepare('INSERT INTO settings VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');$q->execute([$k,$v]);}
