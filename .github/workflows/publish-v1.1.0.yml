@@ -1,0 +1,56 @@
+name: Publish MIMS v1.1.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v1.1.0.yml'
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Maloyroyorko/Member-Info-Management-System'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_COMMIT: '9c1a0c791746597f176a6c710d2fab15bc5f0d82'
+    steps:
+      - name: Publish tested source revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.1.0 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists; no changes made."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<'RELEASE_NOTES'
+          ## Member Info Management System v1.1.0
+          
+          A self-hosted member information and event-registration platform for organizations, developed by **Maloy Roy Orko** for **EWU Innovators**.
+          
+          ### What's new
+          
+          - Increased JPG/JPEG/PNG input size from 3 MiB to **10 MiB per image**.
+          - Supports up to 6,000 pixels per side, subject to a 16-megapixel total limit.
+          - Preserves safe server-side JPEG normalization, a 5 MiB normalized limit per image and a 25 MiB combined newly processed image limit.
+          - Improved field-specific upload validation messages and corrected public upload instructions.
+          - Updated version display, README, cPanel installation and usage manual.
+          - Added 20 real deployment screenshots with sensitive information redacted and expanded automated upload-policy checks.
+          
+          ### Deployment
+          
+          Requires PHP 8.2+, MySQL/MariaDB, HTTPS and required PHP extensions. Install the optional mPDF Composer dependency for PDF reports. Source archives do not include Composer vendor dependencies.
+          
+          For upgrades from v1.0.0, back up the current database and private configuration, close registration while updating, replace the changed application files and verify the installation. No schema migration is required for a completed v1.0.0 installation.
+          
+          - [Installation and user manual](https://github.com/Maloyroyorko/Member-Info-Management-System/blob/v1.1.0/docs/USER-MANUAL.md)
+          - [Screenshot gallery](https://github.com/Maloyroyorko/Member-Info-Management-System/blob/v1.1.0/docs/SCREENSHOTS.md)
+          - [Changelog](https://github.com/Maloyroyorko/Member-Info-Management-System/blob/v1.1.0/CHANGELOG.md)
+          - [Passing PHP checks](https://github.com/Maloyroyorko/Member-Info-Management-System/actions/runs/51922536616)
+          
+          **License:** MIT  
+          **Developed by:** [Maloy Roy Orko](https://www.linkedin.com/in/maloyroyorko/) · EWU Innovators
+          RELEASE_NOTES
+          gh release create v1.1.0 --repo "$GH_REPO" --target "$RELEASE_COMMIT" --title "MIMS v1.1.0 — Enhanced Uploads & Documentation" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
