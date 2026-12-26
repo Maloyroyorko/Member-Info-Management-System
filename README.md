@@ -1,39 +1,125 @@
 # Member Info Management System (MIMS)
 
-**Version 1.0.0 development build** — Developed by [Maloy Roy Orko](https://www.linkedin.com/in/maloyroyorko/).
+**v1.1.0** · Self-hosted member information and event registration · PHP 8.2+ / MySQL
 
-Self-hosted member and event registration portal with an editable EWU Innovators monochrome theme, admin-only accounts and encrypted personal records.
+Developed by **[Maloy Roy Orko](https://www.linkedin.com/in/maloyroyorko/)** for **EWU Innovators**.
+
+[Live portal](https://members.ewuinnovators.com/) · [Usage manual](docs/USER-MANUAL.md) · [Security](docs/SECURITY.md) · [Changelog](CHANGELOG.md)
+
+MIMS is a self-hosted platform for collecting, reviewing and managing organization membership and event-registration information. It uses server-rendered PHP, MySQL, a versioned form builder, private encrypted document storage and an administrator dashboard. It is designed for organizations that want control of their registration workflow without making member profiles public.
 
 ## Features
-- Registration is closed on installation; owner controls URL, schedule, maintenance and field definitions.
-- Versioned form builder, mandatory unique email, English/Bangla names, university details, social links, photos and optional government-event NID fields (disabled by default).
-- All member values and image bytes encrypted with AES-256-GCM, bound to record/field context. Separate keyed HMAC for email uniqueness and lookup.
-- Owner and reviewer roles, password changes, account creation/deletion, local GD CAPTCHA, database-backed attempt limits and temporary IP/account cooldowns, CSRF and session expiry.
-- Member cards, status review, search and profile editing, authenticated owner-only image retrieval, deletion and audit trail.
-- Selected-field TXT and white PDF reports; restricted text requires password confirmation; no image exports.
-- Editable organization, logo, content, theme and credit. CLI retention cleanup with explicit apply.
 
-## Fresh installation (Apache/cPanel)
+| Area | Functionality |
+| --- | --- |
+| Public portal | Branded landing page, configurable registration URL, CAPTCHA, consent notice, submission acknowledgement |
+| Form builder | Sections, order, help text, validation types, required/optional fields, choices, enable/remove controls, historical form versions |
+| Member directory | Search, status filtering, private profiles, protected image viewing, member updates and deletion |
+| Administrator accounts | Owner and reviewer roles, credential changes, administrator creation and access control |
+| Branding | Organization name, title, tagline, logo, footer credit, theme colors and font |
+| Security | HTTPS, secure sessions, CSRF, Argon2id passwords, throttling, AES-256-GCM encryption and audit events |
+| Reporting | Selectable text columns, TXT exports, optional mPDF-backed PDF reports, password confirmation for restricted text |
+| Operations | Registration schedules, maintenance mode, retention policy and CLI/cron retention cleanup |
 
-1. PHP 8.2+ with PDO MySQL, OpenSSL, GD, Fileinfo, mbstring and Argon2id; MySQL 8/MariaDB, HTTPS. Set PHP upload_max_filesize >= 3M, post_max_size >= 16M and memory_limit >= 128M. Use a private account, not shared credentials.
-2. Create database and user in cPanel and import database/schema.sql via phpMyAdmin. Database server max_allowed_packet should be >= 16MB. Restrict the app user to SELECT/INSERT/UPDATE/DELETE on this database after schema import.
-3. Extract this source to your domain's document root. Keep .htaccess. Verify Apache rewrite and deny rules are enabled. Do not use PHP built-in server for production.
-4. Copy config/config.example.php to **outside the web root**: e.g. /home/ACCOUNT/mims-private/config.php. Set an absolute MIMS_CONFIG environment variable to this path if the default (parent of document root/mims-private/config.php) does not match. Restrict directory to 0700 and file to 0600. Set DB credentials, HTTPS base URL, two independent 32-byte base64 keys and a random setup token of at least 32 characters. Generate with a trusted offline PHP CLI or password manager. Never use example values.
-5. Install PDF dependencies using Composer: composer install --no-dev --prefer-dist. For shared hosting without SSH, install on a trusted matching PHP machine, then upload vendor/ with the application. This source ZIP does not bundle vendor/. For Bengali reports, install NotoSansBengali-Regular.ttf (OFL licensed) in a private font directory and set pdf_font_dir. Verify actual Bengali shaping on your host.
-6. Visit /install.php via HTTPS with the setup token. Set username (default suggestion ewuinn) and a **new** password (14+ characters). The installer locks itself via the database. Remove install.php after setup.
-7. Login at /ewuinn-administrator/. Review privacy notice, retention, field choices and branding before opening registration.
-8. Verify all URLs, access controls, encrypted backup/restoration and print/export output with synthetic data. See docs/SECURITY.md.
+Images remain **private** in encrypted database storage, and report exports do not include image bytes. Sensitive fields are excluded from routine exports unless the owner explicitly opts in and confirms their password.
 
-## Upgrading from the earlier incomplete baseline
-The new schema is intentionally incompatible with the earlier prototype. Do not import over an existing database. Back up the old instance; install into a NEW database, and manually migrate only reviewed records through a controlled process. No automated migration is provided. Never copy the old ciphertext into this schema.
+## What's new in v1.1.0
 
-## Operations
-- Retention dry run: MIMS_CONFIG=/absolute/private/config.php php bin/retention.php
-- Approved deletion: same command with --apply. Schedule using cPanel cron after reviewing retention policy.
-- Encrypted backups must include database and independently protected configuration keys; losing key material makes records unrecoverable.
-- Local tests: php tests/security.php. DB test needs a fresh synthetic mims database with schema imported and CI-only credentials specified in tests/database.php.
+- Increased the per-image upload limit from 3 MiB to **10 MiB** (JPG/JPEG/PNG).
+- Updated the dimension limits to **6,000 pixels per side and 16 megapixels in total**.
+- Retained a **5 MiB maximum after server-side JPEG re-encoding**, with a **25 MiB combined newly processed image limit per submission**.
+- Improved image errors and field-specific upload messages.
+- Corrected the public upload help text and separator rendering; updated the displayed version.
+- Expanded the cPanel deployment, administrator and member-registration documentation.
+- Added synthetic tests for image normalization and upload-policy boundaries.
 
-## Release status
-This is a source development build, not a verified production deployment. See CHANGELOG.md and docs/SECURITY.md for limitations and test status. No claim of vulnerability-free operation. Do not collect live NID information until independent security, privacy and deployment reviews and recovery tests pass.
+These are **application limits**, not permission to upload every 6,000 × 6,000 image: the 16 MP cap also applies. A 10 MiB input may still fail if the normalized image exceeds 5 MiB, PHP memory limits or the database packet limit.
 
-MIT license.
+## Architecture
+
+```text
+Browser (HTTPS)
+  ├── Public landing page / registration form
+  └── Administrator panel
+          │
+          ▼
+PHP 8.2+ / Apache
+  ├── App bootstrap and private configuration outside web root
+  ├── Session, CSRF, CAPTCHA, roles and throttling
+  ├── Versioned fields and validated submissions
+  ├── Image decoding → clean JPEG → AES-256-GCM
+  └── TXT and optional mPDF reports
+          │
+          ▼
+MySQL / MariaDB
+  ├── Registrations and encrypted payloads
+  ├── Encrypted private files
+  ├── Form versions and settings
+  ├── Administrator accounts and rate limits
+  └── Audit history
+```
+
+## Requirements
+
+- PHP **8.2+**, MySQL 8 / compatible MariaDB, Apache with mod_rewrite, HTTPS.
+- PHP extensions: PDO MySQL, OpenSSL, GD, Fileinfo, mbstring; password hashing with Argon2id.
+- For the new image sizes, configure `upload_max_filesize >= 10M`, `post_max_size` with adequate headroom, and `memory_limit >= 256M` as a starting point; some image combinations need more. Hosting database `max_allowed_packet` may also need adjustment.
+- PDF is optional and requires `mpdf/mpdf` from Composer. Source-only downloads do **not** contain `vendor/`.
+
+## Installation (cPanel, no SSH)
+
+1. Create a dedicated MySQL database and user, grant the user permission on that database and import [database/schema.sql](database/schema.sql) with phpMyAdmin.
+2. Extract the source into the subdomain's document root. Keep `.htaccess`. Avoid exposing `app/`, `config/`, `database/`, `vendor/` or diagnostic files.
+3. Copy [config/config.example.php](config/config.example.php) into an **account-private folder outside the web root** as `config.php`; never upload real keys or passwords to GitHub. Set the HTTPS base URL, DB credentials, independent 32-byte base64 encryption/index keys and a separate random setup token.
+4. Point `MIMS_CONFIG` at that absolute private config file. The included `.htaccess` can use `SetEnv MIMS_CONFIG /home/ACCOUNT/mims-private/config.php` if supported by your host.
+5. Check PHP settings: `upload_max_filesize`, `post_max_size`, `memory_limit`, GD/Fileinfo/PDO/mbstring/OpenSSL, and the effective PHP version.
+6. Visit `/install.php` using HTTPS and the setup token, create a strong owner account and **remove the installer** after setup.
+7. Log in under `/ewuinn-administrator/`. Configure the privacy notice, form fields, restricted data and retention **before enabling public registration**.
+8. Test with synthetic records, image viewing, throttling, exports and restoration. Disable public registration while validating upgrades.
+
+**Existing deployments:** Back up the source, database and independently secured private config first. v1.1.0 changes do not require schema migrations when upgrading from the completed v1.0.0 schema; do not re-import the schema over an existing deployment. Replace only changed source files and review locally customized files.
+
+See the detailed [usage and operations manual](docs/USER-MANUAL.md) for the complete no-CLI workflow.
+
+## Typical usage
+
+1. Owner logs in and edits the **Form builder**; publishing produces a new version while older registrations retain their original field definitions.
+2. In **Settings**, owner chooses registration schedule, branding, privacy notice and whether NID fields may be shown. NID fields should remain disabled unless there is a documented necessity and applicable permission.
+3. A member opens the `/join` page (or configured slug), fills the fields, uploads images and completes CAPTCHA/consent.
+4. Authorized staff review **Members**; owners access protected images and exports.
+5. An owner exports selected fields via **Exports**, excluding restricted fields unless explicitly approved, and reviews the **Audit** log and **Security** controls.
+
+## Repository layout
+
+```text
+app/                    Application bootstrap, security, forms, rendering and exports
+assets/                 Stylesheet
+config/                 Safe configuration template
+database/               Fresh-install schema
+docs/                   User manual and security documentation
+ewuinn-administrator/   Admin entrypoint
+tests/                  Synthetic test scripts
+bin/                    Retention operation
+register.php            Public form handler
+index.php               Public landing page
+VERSION                 Source version
+```
+
+## Testing
+
+```sh
+find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+php tests/security.php
+php tests/upload_policy.php
+# tests/database.php requires an isolated test DB with schema and test credentials
+```
+
+GitHub Actions runs PHP syntax, security and database checks. Production acceptance, PDF rendering, restoration and an independent assessment remain separate responsibilities.
+
+## Privacy and limitations
+
+A registration-success screen is not proof that all infrastructure controls or retention procedures are production-ready. Encrypting data at rest does not replace HTTPS, backups, access controls or organizational privacy obligations. Collect the **minimum** student ID or government identity data needed, document purpose/access/retention, and handle exports as sensitive decrypted copies. Never commit screenshots containing real member details, private configuration files, DB dumps or secrets.
+
+Read [docs/SECURITY.md](docs/SECURITY.md) for controls and open verification items.
+
+**License:** [MIT](LICENSE). **Credit:** Maloy Roy Orko — EWU Innovators.

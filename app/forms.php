@@ -29,20 +29,97 @@ function validate_value(array $f,mixed $raw): string {
     $ok=match($f['type']){'email'=>filter_var($v,FILTER_VALIDATE_EMAIL)!==false&&strlen($v)<=254,'url'=>filter_var($v,FILTER_VALIDATE_URL)!==false&&in_array(parse_url($v,PHP_URL_SCHEME),['http','https'],true),'tel'=>preg_match('/^[+0-9 ()-]{7,24}$/D',$v)===1,'date'=>preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v)&&checkdate((int)substr($v,5,2),(int)substr($v,8,2),(int)substr($v,0,4)),'number'=>is_numeric($v)&&is_finite((float)$v),'select','radio'=>in_array($v,$f['options'],true),'checkbox'=>$v==='yes',default=>true};
     if(!$ok)throw new InvalidArgumentException('Invalid '.$f['label'].'.');return $f['type']==='email'?strtolower($v):$v;
 }
-function image_upload(array $file): array {
-    if(($file['error']??-1)!==UPLOAD_ERR_OK||!is_uploaded_file($file['tmp_name']??'')||($file['size']??0)>3*1024*1024)throw new InvalidArgumentException('Upload must be a JPG or PNG up to 3 MB.');
-    $raw=file_get_contents($file['tmp_name']);$mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($raw);$info=@getimagesizefromstring($raw);
-    if(!in_array($mime,['image/jpeg','image/png'],true)||!$info||$info[0]<1||$info[1]<1||$info[0]>3500||$info[1]>3500||$info[0]*$info[1]>6500000)throw new InvalidArgumentException('Invalid image or dimensions.');
-    $im=@imagecreatefromstring($raw);if(!$im)throw new InvalidArgumentException('Invalid image.');ob_start();imagejpeg($im,null,88);$clean=ob_get_clean();imagedestroy($im);
-    if(!is_string($clean)||strlen($clean)>5*1024*1024)throw new InvalidArgumentException('Processed image is too large.');return ['image/jpeg',$clean];
+function image_process_bytes(string $raw): array {
+    $size = strlen($raw);
+    if ($size < 1 || $size > 10 * 1024 * 1024) {
+        throw new InvalidArgumentException('Upload must be a JPG or PNG up to 10 MB.');
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+    if (!in_array($mime, ['image/jpeg', 'image/png'], true)) {
+        throw new InvalidArgumentException('Unsupported image format. Use JPG or PNG.');
+    }
+    $info = @getimagesizefromstring($raw);
+    if (!$info || !isset($info[0], $info[1], $info[2])) {
+        throw new InvalidArgumentException('Invalid or corrupted image.');
+    }
+    $width = (int)$info[0];
+    $height = (int)$info[1];
+    if ($width < 1 || $height < 1 || $width > 6000 || $height > 6000 || $width * $height > 16000000) {
+        throw new InvalidArgumentException('Image must be at most 6000 x 6000 pixels and 16 megapixels.');
+    }
+    if (($mime === 'image/jpeg' && $info[2] !== IMAGETYPE_JPEG) ||
+        ($mime === 'image/png' && $info[2] !== IMAGETYPE_PNG)) {
+        throw new InvalidArgumentException('Image content and type do not match.');
+    }
+    $image = @imagecreatefromstring($raw);
+    if ($image === false) {
+        throw new InvalidArgumentException('Unable to decode image.');
+    }
+    unset($raw);
+    ob_start();
+    try {
+        $ok = imagejpeg($image, null, 88);
+        $clean = ob_get_contents();
+    } finally {
+        ob_end_clean();
+        imagedestroy($image);
+    }
+    if (!$ok || !is_string($clean) || $clean === '') {
+        throw new InvalidArgumentException('Unable to process image.');
+    }
+    if (strlen($clean) > 5 * 1024 * 1024) {
+        throw new InvalidArgumentException('Processed image exceeds 5 MB. Please resize or compress it.');
+    }
+    return ['image/jpeg', $clean];
 }
-function read_submission(array $fields,array $input,array $uploads,array $existing=[]): array {
-    $values=[];$files=[];$total=0;
-    foreach($fields as $f){$key=$f['key'];if(in_array($f['type'],['image','file'],true)){
-        if(isset($uploads[$key])&&($uploads[$key]['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){$files[$key]=image_upload($uploads[$key]);$total+=strlen($files[$key][1]);}
-        elseif($f['required']&&!isset($existing[$key]))throw new InvalidArgumentException('Missing '.$f['label'].'.');
-    }else{$values[$key]=validate_value($f,$input[$key]??null);}}
-    if($total>12*1024*1024)throw new InvalidArgumentException('Combined images exceed 12 MB.');return [$values,$files];
+function image_upload(array $file): array {
+    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+        throw new InvalidArgumentException('Image exceeds the server upload limit.');
+    }
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new InvalidArgumentException('Image upload failed.');
+    }
+    $tmp = $file['tmp_name'] ?? null;
+    if (!is_string($tmp) || !is_uploaded_file($tmp)) {
+        throw new InvalidArgumentException('Invalid upload source.');
+    }
+    $bytes = filesize($tmp);
+    if ($bytes === false || $bytes < 1 || $bytes > 10 * 1024 * 1024) {
+        throw new InvalidArgumentException('Upload must be a JPG or PNG up to 10 MB.');
+    }
+    $raw = file_get_contents($tmp);
+    if ($raw === false) {
+        throw new InvalidArgumentException('Unable to read uploaded image.');
+    }
+    return image_process_bytes($raw);
+}
+function read_submission(array $fields, array $input, array $uploads, array $existing=[]): array {
+    $values = [];
+    $files = [];
+    $total = 0;
+    foreach ($fields as $field) {
+        $key = $field['key'];
+        if (in_array($field['type'], ['image','file'], true)) {
+            if (isset($uploads[$key]) && ($uploads[$key]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                try {
+                    $processed = image_upload($uploads[$key]);
+                } catch (InvalidArgumentException $e) {
+                    throw new InvalidArgumentException($field['label'].': '.$e->getMessage(), 0, $e);
+                }
+                $total += strlen($processed[1]);
+                if ($total > 25 * 1024 * 1024) {
+                    throw new InvalidArgumentException('Combined processed images exceed 25 MB.');
+                }
+                $files[$key] = $processed;
+            } elseif ($field['required'] && !isset($existing[$key])) {
+                throw new InvalidArgumentException('Missing '.$field['label'].'.');
+            }
+        } else {
+            $values[$key] = validate_value($field, $input[$key] ?? null);
+        }
+    }
+    return [$values, $files];
 }
 function record_values(array $row): array {return json_decode(unseal($row['payload'],'record:'.$row['id']),true,512,JSON_THROW_ON_ERROR);}
 function record_fields(array $row): array {return json_decode(db('SELECT definition FROM form_versions WHERE id=?',[$row['form_version']])->fetchColumn(),true,512,JSON_THROW_ON_ERROR);}
