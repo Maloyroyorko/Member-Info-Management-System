@@ -4,7 +4,7 @@
 
 Developed by **[Maloy Roy Orko](https://www.linkedin.com/in/maloyroyorko/)** for **EWU Innovators**.
 
-[Live portal](https://members.ewuinnovators.com/) · [Usage manual](docs/USER-MANUAL.md) · [Security](docs/SECURITY.md) · [Changelog](CHANGELOG.md)
+[Live portal](https://members.ewuinnovators.com/) · [Usage manual](docs/USER-MANUAL.md) · [Screenshot gallery](docs/SCREENSHOTS.md) · [Security](docs/SECURITY.md) · [Changelog](CHANGELOG.md)
 
 MIMS is a self-hosted platform for collecting, reviewing and managing organization membership and event-registration information. It uses server-rendered PHP, MySQL, a versioned form builder, private encrypted document storage and an administrator dashboard. It is designed for organizations that want control of their registration workflow without making member profiles public.
 
@@ -34,6 +34,21 @@ Images remain **private** in encrypted database storage, and report exports do n
 - Added synthetic tests for image normalization and upload-policy boundaries.
 
 These are **application limits**, not permission to upload every 6,000 × 6,000 image: the 16 MP cap also applies. A 10 MiB input may still fail if the normalized image exceeds 5 MiB, PHP memory limits or the database packet limit.
+
+## Screenshots
+
+Real deployment screenshots supplied by the developer. Personal information, administrator identifiers, password indicators, CAPTCHA values and private audit identifiers have been masked; browser chrome has been removed where present. Some screens retain the original v1.0.0 footer because they document the upgrade's live deployment rather than a newly captured v1.1.0 session.
+
+| Public portal | Administration |
+| :---: | :---: |
+| <a href="docs/screenshots/landing.webp"><img src="docs/screenshots/landing.webp" alt="Branded landing page" width="100%"></a> | <a href="docs/screenshots/admin-overview.webp"><img src="docs/screenshots/admin-overview.webp" alt="Dashboard overview" width="100%"></a> |
+| Landing page | Dashboard overview |
+| <a href="docs/screenshots/registration-personal.webp"><img src="docs/screenshots/registration-personal.webp" alt="Personal information" width="100%"></a> | <a href="docs/screenshots/member-directory.webp"><img src="docs/screenshots/member-directory.webp" alt="Private member directory" width="100%"></a> |
+| Registration | Member directory |
+| <a href="docs/screenshots/registration-university-event.webp"><img src="docs/screenshots/registration-university-event.webp" alt="University and event details" width="100%"></a> | <a href="docs/screenshots/form-builder.webp"><img src="docs/screenshots/form-builder.webp" alt="Form builder" width="100%"></a> |
+| University and event fields | Versioned form builder |
+
+[View the complete 20-image walkthrough](docs/SCREENSHOTS.md) for registration, account management, branding, export, security and audit screens.
 
 ## Architecture
 

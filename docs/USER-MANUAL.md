@@ -1,5 +1,7 @@
 # MIMS v1.1.0 — User and Administrator Manual
 
+[Visual walkthrough](SCREENSHOTS.md) · 20 annotated deployment screenshots (private information masked).
+
 **Project:** Member Info Management System (MIMS)  
 **Maintainer:** Maloy Roy Orko — EWU Innovators  
 **Reference portal:** https://members.ewuinnovators.com/  
@@ -82,7 +84,7 @@ Under **Exports**, select TXT (UTF-8) or PDF, member status, optional date range
 
 The export is limited to 500 selected records; narrow filters for larger datasets. Treat downloaded TXT/PDF files as sensitive, retain them only as needed and delete temporary copies.
 
-**PDF prerequisite:** `vendor/autoload.php` and the Composer `mpdf/mpdf` package must exist on the server. If PDF says “PDF dependency not installed,” use the cPanel instructions in section 11. Optional Bengali font support needs a private Noto Sans Bengali font installation and rendering verification.
+**PDF prerequisite:** `vendor/autoload.php` and the Composer `mpdf/mpdf` package must exist on the server. If PDF says “PDF dependency not installed,” use the cPanel instructions in section 10. Optional Bengali font support needs a private Noto Sans Bengali font installation and rendering verification.
 
 ## 8. Security controls
 
